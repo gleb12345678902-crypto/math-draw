@@ -10,15 +10,15 @@ function term(t){
     if(!(m[2] in UN))throw new Error('неизвестная единица «'+m[2]+'»');
     return{t:'num',v:parseFloat(m[1]),u:m[2],raw:t};
   }
-  m=/^(?:(\d*\.?\d+)\*?)?(∠|уг|angle)?([A-Z]{2,3})(?:([*\/])(\d*\.?\d+))?$/.exec(t);
+  m=/^(?:(\d*\.?\d+)\*?)?(∠|угл|угол|уг|angle)?([A-Z]{2,3})(?:([*\/])(\d*\.?\d+))?$/.exec(t);
   if(!m)throw new Error('не понял «'+t+'»');
   var pts=m[3].split(''),k=m[1]?parseFloat(m[1]):1;
   if(m[5])k=m[4]==='*'?k*parseFloat(m[5]):k/parseFloat(m[5]);
   if(m[2]){
-    if(pts.length!==3)throw new Error('угол — это три буквы, например ∠ABC');
+    if(pts.length!==3)throw new Error('угол — это три буквы, например угл ABC (B — вершина)');
     return{t:'ang',pts:pts,k:k};
   }
-  if(pts.length===3)throw new Error(m[3]+' — это что? Треугольник: «тр '+m[3]+'», угол: «∠'+m[3]+'»');
+  if(pts.length===3)throw new Error(m[3]+' — это что? Треугольник: «тр '+m[3]+'», угол: «угл '+m[3]+'»');
   return{t:'len',pts:pts,k:k};
 }
 
@@ -36,17 +36,32 @@ function mk(L,op,R,src){
 }
 
 function parse(text){
-  var out={polys:[],segs:[],cons:[],pts:[],errors:[]},seen={};
+  var out={polys:[],segs:[],cons:[],pts:[],errors:[]},seen={},last=null;
   function addP(a){a.forEach(function(c){if(!seen[c]){seen[c]=1;out.pts.push(c)}})}
+  function addSeg(p,cur){
+    var k=p.slice().sort().join('');
+    if(out.segs.some(function(s){return s.slice().sort().join('')===k}))return;
+    var sg=[p[0],p[1]];out.segs.push(sg);cur.segs.push(sg);
+  }
   text=text.replace(/(\d),(\d)/g,'$1.$2');
-  text.split(/[\n;,]+/).forEach(function(raw){
+  text.split(/[\n;,]+/).forEach(function(raw0){
+    var raw=raw0,hid=false,mh=/(?:^|\s)(скр|скрыть|невид|invis|hide)\s*$/i.exec(raw);
+    if(mh){hid=true;raw=raw.slice(0,mh.index);}
     var s=raw.replace(/\s+/g,'').replace(/≤/g,'<=').replace(/≥/g,'>=').replace(/°|град/g,'');
-    if(!s)return;
+    if(!s){
+      if(hid&&last){
+        last.cons.forEach(function(c){c.hidden=true});
+        last.segs.forEach(function(sg){var i=out.segs.indexOf(sg);if(i>=0)out.segs.splice(i,1)});
+      }
+      return;
+    }
+    var cur={cons:[],segs:[]};last=cur;
     try{
       var m=/^(?:тр|tri|△|чт|quad|poly|мн|фиг)([A-Za-z]{3,})$/i.exec(s);
       if(m){var p=m[1].toUpperCase().split('');out.polys.push(p);addP(p);return;}
       m=/^(?:отр|seg)([A-Za-z]{2})$/i.exec(s);
-      if(m){var q=m[1].toUpperCase().split('');out.segs.push(q);addP(q);return;}
+      if(m){var q=m[1].toUpperCase().split('');addP(q);if(!hid)addSeg(q,cur);return;}
+      if(/^[A-Z]{2}$/.test(s)){var q2=s.split('');addP(q2);if(!hid)addSeg(q2,cur);return;}
       if(/^[A-Z]+$/.test(s)){addP(s.split(''));return;}
       var list=[];
       if(s.indexOf(':')>=0){
@@ -66,7 +81,10 @@ function parse(text){
         for(var j=0;j+2<tk.length;j+=2)list.push(mk(term(tk[j]),tk[j+1],term(tk[j+2]),raw.trim()));
       }
       list.forEach(function(c){
-        addP(c.a.pts);if(c.b.pts)addP(c.b.pts);out.cons.push(c);
+        addP(c.a.pts);if(c.b.pts)addP(c.b.pts);
+        out.cons.push(c);cur.cons.push(c);
+        if(hid)c.hidden=true;
+        else if(c.op==='='&&c.t==='len'){addSeg(c.a.pts,cur);if(c.b.pts)addSeg(c.b.pts,cur);}
       });
     }catch(e){out.errors.push(raw.trim()+' → '+e.message);}
   });
@@ -134,8 +152,11 @@ function lm(x,res,iters){
   return x;
 }
 
-function solveComp(comp){
-  var names=comp.names,n=names.length;
+/* opt: hints {имя:[x,y]} — стартовое положение, pin {имя:[x,y]} — тянем точку, fast — быстрый режим для перетаскивания */
+function solveComp(comp,opt){
+  opt=opt||{};
+  var names=comp.names,n=names.length,hint=opt.hints,pin=opt.pin||{};
+  var full=!!hint&&names.every(function(s){return hint[s]});
   var lens=[];
   comp.cons.forEach(function(c){if(c.t==='len'&&c.b.v&&c.a.k>0)lens.push(c.b.v/c.a.k)});
   var L=lens.length?lens.reduce(function(a,b){return a+b})/lens.length:5;
@@ -146,20 +167,26 @@ function solveComp(comp){
     comp.cons.forEach(function(c){resv(c,P,L).forEach(function(v){out.push(v)})});
     return out;
   }
-  var best=null,seed=7;
+  function pinRes(x){
+    var r=[];
+    names.forEach(function(s,i){var p=pin[s];if(p)r.push(0.3*(x[2*i]-p[0]),0.3*(x[2*i+1]-p[1]));});
+    return r;
+  }
+  var best=null,seed=7,tries=opt.fast?1:8;
   function rnd(){seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;}
-  for(var t=0;t<8;t++){
+  for(var t=0;t<tries;t++){
     var x0=[];
     for(var i=0;i<n;i++){
+      if(t===0&&full){x0.push(hint[names[i]][0],hint[names[i]][1]);continue;}
       var ang=2*Math.PI*i/n+(t?rnd()*2:0.4),rad=L*(t?0.4+rnd()*1.2:1);
       x0.push(rad*Math.cos(ang),rad*Math.sin(ang));
     }
     var xs=lm(x0.slice(),function(x){
-      var r=consRes(x);for(var k=0;k<x.length;k++)r.push(0.01*(x[k]-x0[k]));return r;
-    },120);
-    xs=lm(xs,consRes,200);
+      var r=consRes(x).concat(pinRes(x));for(var k=0;k<x.length;k++)r.push(0.01*(x[k]-x0[k]));return r;
+    },opt.fast?80:120);
+    xs=lm(xs,function(x){return consRes(x).concat(pinRes(x))},opt.fast?120:200);
     var cost=sq(consRes(xs));
-    if(!best||cost<best.cost)best={x:xs,cost:cost};
+    if(!best||cost<best.cost)best={x:xs,cost:cost,t:t};
     if(cost<1e-10*L*L)break;
   }
   var P=toP(best.x),bad=[];
@@ -167,9 +194,9 @@ function solveComp(comp){
     var worst=0;resv(c,P,L).forEach(function(v){worst=Math.max(worst,Math.abs(v))});
     if(worst>1e-4*L&&bad.indexOf(c.src)<0)bad.push(c.src);
   });
-  // нормализация: первая сторона горизонтальна, фигура обходится против часовой
+  // нормализация: первая сторона горизонтальна, фигура обходится против часовой (если нет сохранённого расположения)
   var base=comp.polys.length?comp.polys[0]:names;
-  if(base.length>=2){
+  if(base.length>=2&&!(full&&best.t===0)){
     var o=P[base[0]],e=P[base[1]],ang2=Math.atan2(e[1]-o[1],e[0]-o[0]),cs=Math.cos(-ang2),sn=Math.sin(-ang2);
     names.forEach(function(s){var dx=P[s][0]-o[0],dy=P[s][1]-o[1];P[s]=[dx*cs-dy*sn,dx*sn+dy*cs];});
     if(comp.polys.length){
@@ -183,7 +210,7 @@ function solveComp(comp){
 }
 
 /* extra от модуля построений: points, cons, segs, circles, marks, alts */
-function build(text,extra){
+function build(text,extra,opt){
   extra=extra||{};
   var p=parse(text),par={};
   (extra.points||[]).forEach(function(a){if(p.pts.indexOf(a)<0)p.pts.push(a)});
@@ -207,7 +234,7 @@ function build(text,extra){
   (extra.circles||[]).forEach(function(c){if(par[c.c]!==undefined)map[f(c.c)].circles.push(c)});
   (extra.marks||[]).forEach(function(c){if(par[c.at]!==undefined)map[f(c.at)].marks.push(c)});
   (extra.alts||[]).forEach(function(c){if(par[c.D]!==undefined)map[f(c.D)].alts.push(c)});
-  comps.forEach(solveComp);
+  comps.forEach(function(c){solveComp(c,opt)});
   return{comps:comps,errors:p.errors};
 }
 window.GEO={build:build};
