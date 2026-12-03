@@ -14,11 +14,19 @@ function between(P,q,a,b){
 function eqLen(a,b,src){return{t:'len',a:{pts:a,k:1},b:{pts:b,k:1},op:'=',src:src};}
 function eqAng(a,b,src){return{t:'ang',a:{pts:a,k:1},b:{pts:b,k:1},op:'=',src:src};}
 function fn(pts,f,src){return{t:'fn',op:'fn',pts:pts,fn:f,src:src};}
-function onSeg(q,a,b,src){return fn([q,a,b],function(P){return[onLine(P,q,a,b),between(P,q,a,b)]},src);}
+/* точка на отрезке; «мягко» предпочитает середину, чтобы не слипаться с концом */
+function onSeg(q,a,b,src){
+  var c=fn([q,a,b],function(P){return[onLine(P,q,a,b),between(P,q,a,b)]},src);
+  c.soft=function(P){
+    var ab=sub(P[b],P[a]),l=hy(ab),t=dt(sub(P[q],P[a]),ab)/(l*l);
+    return[0.1*(t-0.5)*l];
+  };
+  return c;
+}
 function L2(s){return s.split('');}
 
 function run(text){
-  var ex={points:[],cons:[],segs:[],circles:[],marks:[],alts:[]},errors=[],out=[];
+  var ex={points:[],cons:[],segs:[],circles:[],marks:[],alts:[],pars:[]},errors=[],out=[];
   function pts(){for(var i=0;i<arguments.length;i++)L2(arguments[i]).forEach(function(c){if(ex.points.indexOf(c)<0)ex.points.push(c)});}
   text.split(/[\n;,]+/).forEach(function(raw){
     var s=raw.replace(/\s+/g,''),m;
@@ -63,6 +71,7 @@ function run(text){
           var u=sub(P[q1[1]],P[q1[0]]),v=sub(P[q2[1]],P[q2[0]]);
           return[cr(u,v)/(hy(u)*hy(v))*L];
         },raw.trim()));
+        ex.pars.push({a:q1,b:q2,n:ex.pars.length+1});
         return;
       }
       if((m=/^([A-Z])=([A-Z]{2})(?:∩|пересек|inter)([A-Z]{2})$/.exec(s))){

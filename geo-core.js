@@ -36,7 +36,7 @@ function mk(L,op,R,src){
 }
 
 function parse(text){
-  var out={polys:[],segs:[],cons:[],pts:[],errors:[]},seen={},last=null;
+  var out={polys:[],segs:[],cons:[],pts:[],links:[],errors:[]},seen={},last=null;
   function addP(a){a.forEach(function(c){if(!seen[c]){seen[c]=1;out.pts.push(c)}})}
   function addSeg(p,cur){
     var k=p.slice().sort().join('');
@@ -61,6 +61,8 @@ function parse(text){
       if(m){var p=m[1].toUpperCase().split('');out.polys.push(p);addP(p);return;}
       m=/^(?:отр|seg)([A-Za-z]{2})$/i.exec(s);
       if(m){var q=m[1].toUpperCase().split('');addP(q);if(!hid)addSeg(q,cur);return;}
+      m=/^([A-Z])(?:~|рядом)([A-Z])$/.exec(s);
+      if(m){addP([m[1],m[2]]);out.links.push([m[1],m[2]]);return;}
       if(/^[A-Z]{2}$/.test(s)){var q2=s.split('');addP(q2);if(!hid)addSeg(q2,cur);return;}
       if(/^[A-Z]+$/.test(s)){addP(s.split(''));return;}
       var list=[];
@@ -152,6 +154,40 @@ function lm(x,res,iters){
   return x;
 }
 
+/* расположение после решения: равнобедренный — основание горизонтально, вершина вверху;
+   прямоугольный — прямой угол внизу слева; остальные — первая сторона внизу */
+function orient(P,names,pl){
+  var base=null,third=null;
+  function d(a,b){return Math.hypot(P[a][0]-P[b][0],P[a][1]-P[b][1]);}
+  function dot(v,p,q){return(P[p][0]-P[v][0])*(P[q][0]-P[v][0])+(P[p][1]-P[v][1])*(P[q][1]-P[v][1]);}
+  if(pl&&pl.length===3){
+    var a=pl[0],b=pl[1],c=pl[2],ab=d(a,b),bc=d(b,c),ca=d(c,a),m=Math.max(ab,bc,ca)||1,tol=1e-5*m;
+    var e1=Math.abs(ab-bc)<tol,e2=Math.abs(bc-ca)<tol,e3=Math.abs(ca-ab)<tol;
+    if(e1&&e2)base=[a,b,c];
+    else if(e1)base=[a,c,b];
+    else if(e2)base=[b,a,c];
+    else if(e3)base=[b,c,a];
+    else{
+      var found=null;
+      [[a,b,c],[b,c,a],[c,a,b]].forEach(function(t){if(!found&&Math.abs(dot(t[0],t[1],t[2]))<1e-5*m*m)found=t;});
+      if(found)base=d(found[0],found[1])>=d(found[0],found[2])?[found[0],found[1],found[2]]:[found[0],found[2],found[1]];
+      else base=[a,b,c];
+    }
+  }else if(pl)base=[pl[0],pl[1],null];
+  else base=[names[0],names[1],null];
+  third=base[2];
+  var o=P[base[0]],e=P[base[1]],ang=Math.atan2(e[1]-o[1],e[0]-o[0]),cs=Math.cos(-ang),sn=Math.sin(-ang);
+  names.forEach(function(s){var dx=P[s][0]-o[0],dy=P[s][1]-o[1];P[s]=[dx*cs-dy*sn,dx*sn+dy*cs];});
+  var flip=false;
+  if(third)flip=P[third][1]<0;
+  else if(pl){
+    var area=0;
+    for(var q=0;q<pl.length;q++){var u=P[pl[q]],w=P[pl[(q+1)%pl.length]];area+=u[0]*w[1]-w[0]*u[1];}
+    flip=area<0;
+  }
+  if(flip)names.forEach(function(s){P[s][1]=-P[s][1]});
+}
+
 /* opt: hints {имя:[x,y]} — стартовое положение, pin {имя:[x,y]} — тянем точку, fast — быстрый режим для перетаскивания */
 function solveComp(comp,opt){
   opt=opt||{};
@@ -167,6 +203,12 @@ function solveComp(comp,opt){
     comp.cons.forEach(function(c){resv(c,P,L).forEach(function(v){out.push(v)})});
     return out;
   }
+  /* «мягкие» пожелания (например, точка на отрезке по умолчанию посередине): только в первой фазе, не входят в оценку */
+  function softRes(x){
+    var P=toP(x),out=[];
+    comp.cons.forEach(function(c){if(c.soft)c.soft(P,L).forEach(function(v){out.push(v)})});
+    return out;
+  }
   function pinRes(x){
     var r=[];
     names.forEach(function(s,i){var p=pin[s];if(p)r.push(0.3*(x[2*i]-p[0]),0.3*(x[2*i+1]-p[1]));});
@@ -175,14 +217,17 @@ function solveComp(comp,opt){
   var best=null,seed=7,tries=opt.fast?1:8;
   function rnd(){seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;}
   for(var t=0;t<tries;t++){
-    var x0=[];
+    var x0=[],hinted=(t===0&&full);
     for(var i=0;i<n;i++){
-      if(t===0&&full){x0.push(hint[names[i]][0],hint[names[i]][1]);continue;}
+      if(hinted){x0.push(hint[names[i]][0],hint[names[i]][1]);continue;}
       var ang=2*Math.PI*i/n+(t?rnd()*2:0.4),rad=L*(t?0.4+rnd()*1.2:1);
       x0.push(rad*Math.cos(ang),rad*Math.sin(ang));
     }
     var xs=lm(x0.slice(),function(x){
-      var r=consRes(x).concat(pinRes(x));for(var k=0;k<x.length;k++)r.push(0.01*(x[k]-x0[k]));return r;
+      var r=consRes(x).concat(pinRes(x));
+      if(!hinted)r=r.concat(softRes(x));
+      for(var k=0;k<x.length;k++)r.push(0.01*(x[k]-x0[k]));
+      return r;
     },opt.fast?80:120);
     xs=lm(xs,function(x){return consRes(x).concat(pinRes(x))},opt.fast?120:200);
     var cost=sq(consRes(xs));
@@ -194,22 +239,12 @@ function solveComp(comp,opt){
     var worst=0;resv(c,P,L).forEach(function(v){worst=Math.max(worst,Math.abs(v))});
     if(worst>1e-4*L&&bad.indexOf(c.src)<0)bad.push(c.src);
   });
-  // нормализация: первая сторона горизонтальна, фигура обходится против часовой (если нет сохранённого расположения)
-  var base=comp.polys.length?comp.polys[0]:names;
-  if(base.length>=2&&!(full&&best.t===0)){
-    var o=P[base[0]],e=P[base[1]],ang2=Math.atan2(e[1]-o[1],e[0]-o[0]),cs=Math.cos(-ang2),sn=Math.sin(-ang2);
-    names.forEach(function(s){var dx=P[s][0]-o[0],dy=P[s][1]-o[1];P[s]=[dx*cs-dy*sn,dx*sn+dy*cs];});
-    if(comp.polys.length){
-      var pl=comp.polys[0],area=0;
-      for(var q=0;q<pl.length;q++){var u=P[pl[q]],w=P[pl[(q+1)%pl.length]];area+=u[0]*w[1]-w[0]*u[1];}
-      if(area<0)names.forEach(function(s){P[s][1]=-P[s][1]});
-    }
-  }
+  if(n>=2&&!(full&&best.t===0))orient(P,names,comp.polys.length?comp.polys[0]:null);
   comp.pts=P;comp.bad=bad;comp.ok=!bad.length;
   return comp;
 }
 
-/* extra от модуля построений: points, cons, segs, circles, marks, alts */
+/* extra от модуля построений: points, cons, segs, circles, marks, alts, pars */
 function build(text,extra,opt){
   extra=extra||{};
   var p=parse(text),par={};
@@ -220,12 +255,12 @@ function build(text,extra,opt){
   function un(arr){for(var i=1;i<arr.length;i++)par[f(arr[i])]=f(arr[0]);}
   function cp(c){return c.fn?c.pts:c.a.pts.concat(c.b.pts||[]);}
   p.pts.forEach(function(a){par[a]=a});
-  p.polys.forEach(un);p.segs.forEach(un);
+  p.polys.forEach(un);p.segs.forEach(un);p.links.forEach(un);
   p.cons.forEach(function(c){cp(c).forEach(function(a){if(par[a]===undefined)par[a]=a});un(cp(c))});
   var comps=[],map={};
   p.pts.forEach(function(a){
     var r=f(a);
-    if(!map[r]){map[r]={names:[],polys:[],segs:[],cons:[],circles:[],marks:[],alts:[]};comps.push(map[r]);}
+    if(!map[r]){map[r]={names:[],polys:[],segs:[],cons:[],circles:[],marks:[],alts:[],pars:[]};comps.push(map[r]);}
     map[r].names.push(a);
   });
   p.polys.forEach(function(x){map[f(x[0])].polys.push(x)});
@@ -234,6 +269,7 @@ function build(text,extra,opt){
   (extra.circles||[]).forEach(function(c){if(par[c.c]!==undefined)map[f(c.c)].circles.push(c)});
   (extra.marks||[]).forEach(function(c){if(par[c.at]!==undefined)map[f(c.at)].marks.push(c)});
   (extra.alts||[]).forEach(function(c){if(par[c.D]!==undefined)map[f(c.D)].alts.push(c)});
+  (extra.pars||[]).forEach(function(c){if(par[c.a[0]]!==undefined)map[f(c.a[0])].pars.push(c)});
   comps.forEach(function(c){solveComp(c,opt)});
   return{comps:comps,errors:p.errors};
 }
