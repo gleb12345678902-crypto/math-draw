@@ -4,7 +4,7 @@
 var $=function(i){return document.getElementById(i)};
 var ta=$('src'),cv=$('cv'),st=$('status'),ctx=cv.getContext('2d');
 var res=null,lay=null,names=[],timer=0,M=70,S=480,AMB='#b45309';
-ta.value='тр ABC\nAB=6см, BC=8см, AC=5см\n\nтр DEF\nDE=EF\n∠DEF=90\n\nчт KLMN\nKL=MN, LM=NK\n∠KLM=α, ∠MNK=α\n∠KLM=70';
+ta.value='тр ABC\nAB=6см, BC=8см, AC=5см\nD=бис A BC\nI=впис ABC\n\nтр KLM\nKL=KM, ∠LKM=90\nO=опис KLM\nH=выс K LM';
 
 function O(){
   return{grid:$('oGrid').checked,fill:$('oFill').checked,nums:$('oNums').checked,pn:$('oNames').checked,
@@ -14,12 +14,22 @@ function niceStep(raw){
   var p=Math.pow(10,Math.floor(Math.log10(raw))),m=raw/p;
   return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p;
 }
+function dist(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1]);}
+function radius(ci,P){
+  if(ci.through)return dist(P[ci.c],P[ci.through]);
+  var a=P[ci.tan[0]],b=P[ci.tan[1]],q=P[ci.c],ab=[b[0]-a[0],b[1]-a[1]];
+  return Math.abs(ab[0]*(q[1]-a[1])-ab[1]*(q[0]-a[0]))/(Math.hypot(ab[0],ab[1])||1e-9);
+}
 
 function layout(r){
   var boxes=[],k=r.comps.length;
   r.comps.forEach(function(c){
     var xs=[],ys=[];
     c.names.forEach(function(s){xs.push(c.pts[s][0]);ys.push(c.pts[s][1])});
+    c.circles.forEach(function(ci){
+      var q=c.pts[ci.c],rr=radius(ci,c.pts);
+      xs.push(q[0]-rr,q[0]+rr);ys.push(q[1]-rr,q[1]+rr);
+    });
     var minx=Math.min.apply(null,xs),maxx=Math.max.apply(null,xs),miny=Math.min.apply(null,ys),maxy=Math.max.apply(null,ys);
     var w=maxx-minx,h=maxy-miny,u=Math.max(w,h)>1e-9?S/Math.max(w,h):1;
     boxes.push({c:c,minx:minx,maxy:maxy,u:u,bw:w*u+2*M,bh:h*u+2*M,x:0,y:0});
@@ -85,6 +95,11 @@ function drawBox(g,b,o){
   }
 
   g.lineJoin='round';g.lineCap='round';
+  c.circles.forEach(function(ci){
+    var q=sp(ci.c);
+    g.beginPath();g.arc(q[0],q[1],radius(ci,c.pts)*u,0,2*Math.PI);
+    g.strokeStyle=o.color;g.lineWidth=Math.max(1.5,o.lw-1);g.stroke();
+  });
   c.polys.forEach(function(pl){
     g.beginPath();pl.forEach(function(s,i){var p=sp(s);if(i)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});
     g.closePath();
@@ -95,6 +110,25 @@ function drawBox(g,b,o){
   c.segs.forEach(function(sg){
     var p=sp(sg[0]),q=sp(sg[1]);edges[sg.slice().sort().join('')]=1;
     g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.strokeStyle=o.color;g.lineWidth=o.lw;g.stroke();
+  });
+  // продолжение стороны до основания высоты, если оно вне стороны
+  c.alts.forEach(function(al){
+    var B=c.pts[al.B],C=c.pts[al.C],D=c.pts[al.D],bc=[C[0]-B[0],C[1]-B[1]],l2=bc[0]*bc[0]+bc[1]*bc[1]||1e-9;
+    var t=((D[0]-B[0])*bc[0]+(D[1]-B[1])*bc[1])/l2;
+    if(t>=0&&t<=1)return;
+    var from=sp(t<0?al.B:al.C),to=sp(al.D);
+    g.beginPath();g.setLineDash([6,5]);g.moveTo(from[0],from[1]);g.lineTo(to[0],to[1]);
+    g.strokeStyle=o.color;g.lineWidth=Math.max(1.5,o.lw-1);g.stroke();g.setLineDash([]);
+  });
+  // прямые углы построений
+  c.marks.forEach(function(mk){
+    var P0=sp(mk.at),b2=mk.b;
+    if(mk.c){var d1=dist(c.pts[mk.at],c.pts[mk.b]),d2=dist(c.pts[mk.at],c.pts[mk.c]);b2=d2>d1?mk.c:mk.b;}
+    var A=sp(mk.a),B=sp(b2),l1=dist(P0,A),l2=dist(P0,B);
+    if(l1<14||l2<14)return;
+    var s=Math.min(16,l1*.4,l2*.4),ux=(A[0]-P0[0])/l1*s,uy=(A[1]-P0[1])/l1*s,vx=(B[0]-P0[0])/l2*s,vy=(B[1]-P0[1])/l2*s;
+    g.beginPath();g.moveTo(P0[0]+ux,P0[1]+uy);g.lineTo(P0[0]+ux+vx,P0[1]+uy+vy);g.lineTo(P0[0]+vx,P0[1]+vy);
+    g.strokeStyle=AMB;g.lineWidth=2;g.stroke();
   });
 
   items(c).forEach(function(it){
@@ -107,7 +141,7 @@ function drawBox(g,b,o){
         g.beginPath();g.setLineDash([6,5]);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);
         g.strokeStyle='#6b7385';g.lineWidth=1.5;g.stroke();g.setLineDash([]);
       }
-      if(it.tick){
+      if(it.tick&&edges[it.pts.slice().sort().join('')]){
         g.beginPath();g.strokeStyle=o.color;g.lineWidth=2;
         for(var i=0;i<it.tick;i++){
           var off=(i-(it.tick-1)/2)*6,cxm=mx+tx*off,cym=my+ty*off;
@@ -147,9 +181,9 @@ function drawBox(g,b,o){
 function drawAll(g,o){lay.boxes.forEach(function(b){drawBox(g,b,o)});}
 
 function update(){
-  var pr=GEOPREP.prep(ta.value);
-  res=GEO.build(pr.text);names=pr.names;lay=layout(res);
-  var msg=pr.errors.concat(res.errors);
+  var pr=GEOPREP.prep(ta.value),cn=GEOCONS.run(pr.text);
+  res=GEO.build(cn.text,cn.extra);names=pr.names;lay=layout(res);
+  var msg=pr.errors.concat(cn.errors,res.errors);
   res.comps.forEach(function(c){if(!c.ok)msg.push('Не получается выполнить: '+c.bad.join('; '))});
   st.textContent=msg.join('\n');
   paint();

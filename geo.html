@@ -62,9 +62,14 @@ details div{margin:5px 0}
       <div><code>отр AB</code> — отрезок. Просто точка: напиши её букву в любом условии</div>
       <div><code>AB=5</code>, <code>AB=5см</code>, <code>AB=0,05м</code> — длина (см, мм, дм, м, км)</div>
       <div><code>∠ABC=60</code> — угол при вершине B (вместо ∠ можно <code>уг</code>)</div>
-      <div><code>AB=BC</code> — равные стороны (на рисунке появятся чёрточки), <code>∠ABC=∠BCD</code> — равные углы (дуги)</div>
+      <div><code>AB=BC</code> — равные стороны (чёрточки), <code>∠ABC=∠BCD</code> — равные углы (дуги)</div>
       <div><code>α=∠ABC</code> — дать углу имя; <code>α=∠DEF</code> даст тоже «α» и уравняет углы. Так же со сторонами: <code>λ=AB=CD</code>. Одна греческая буква на строку</div>
       <div><code>AB&gt;BC</code>, <code>AB&lt;2*BC</code> — неравенства; <code>AB:BC=2:3</code> — отношение</div>
+      <div><b>Построения</b> (ключевые слова пишутся маленькими буквами):</div>
+      <div><code>D=бис A BC</code> — биссектриса из A к стороне BC, основание D. Так же <code>D=мед A BC</code> (медиана), <code>D=выс A BC</code> (высота)</div>
+      <div><code>M=сер AB</code> — середина, <code>MнаAB</code> (или <code>M∈AB</code>) — точка на отрезке; деление — <code>AM:MB=2:3</code></div>
+      <div><code>ABперпCD</code> (или <code>⊥</code>) — перпендикулярны, <code>ABпарCD</code> (или <code>||</code>) — параллельны, <code>P=ABпересек CD</code> (или <code>∩</code>) — точка пересечения прямых</div>
+      <div><code>O=опис ABC</code> — описанная окружность, <code>I=впис ABC</code> — вписанная, <code>окр OA</code> — окружность с центром O через A (радиус — <code>OA=5</code>)</div>
       <div>Условия через запятую, <code>;</code> или с новой строки. Три буквы без <code>тр</code> и <code>∠</code> — ошибка, чтобы не путать</div>
     </details>
   </aside>
@@ -72,6 +77,7 @@ details div{margin:5px 0}
 </main>
 <script src="geo-core.js"></script>
 <script src="geo-prep.js"></script>
+<script src="geo-cons.js"></script>
 <script src="geo-ui.js"></script>
 </body>
 </html>
