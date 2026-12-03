@@ -14,13 +14,10 @@ header{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(
 .logo{font-weight:700;font-size:17px;white-space:nowrap}
 .logo span{color:var(--accent)}
 .tabs{display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:10px;margin-left:auto}
-.tab{border:0;background:none;color:var(--muted);padding:7px 12px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.tab{border:0;background:none;color:var(--muted);padding:7px 12px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
 .tab.active{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 main{flex:1 1 auto;min-height:0;display:flex}
 #modeGraph{display:flex;flex:1;min-width:0;min-height:0}
-#modeGeo{display:none;flex:1;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
-#modeGeo .box{max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
-#modeGeo h2{margin:0 0 8px;color:var(--text)}
 .stage{position:relative;flex:1;min-width:0;min-height:0}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
 #cv:active{cursor:grabbing}
@@ -57,8 +54,8 @@ button.primary{background:var(--accent);color:var(--accent-t);border-color:var(-
 <header>
   <div class="logo">Math<span>Draw</span></div>
   <div class="tabs">
-    <button class="tab active" data-mode="graph">График</button>
-    <button class="tab" data-mode="geo">Геометрия</button>
+    <a class="tab active" href="index.html">График</a>
+    <a class="tab" href="geo.html">Геометрия</a>
   </div>
 </header>
 <main>
@@ -84,9 +81,6 @@ button.primary{background:var(--accent);color:var(--accent-t);border-color:var(-
       <button class="btn primary" id="png">Скачать PNG</button>
       <div class="hint">Двигай график пальцем, масштаб — щипком или колёсиком. Можно писать 2x, x², sin x, |x| как abs(x), √x.</div>
     </aside>
-  </section>
-  <section id="modeGeo">
-    <div class="box"><h2>Геометрия</h2>Скоро. Сначала доделаем графики функций.</div>
   </section>
 </main>
 <script>
@@ -495,7 +489,7 @@ CHIPS.forEach(function(c){
   chipsEl.appendChild(b);
 });
 
-/* ---------- Опции, PNG, режимы ---------- */
+/* ---------- Опции и PNG ---------- */
 var oGrid=document.getElementById('oGrid'),oLegend=document.getElementById('oLegend'),oDark=document.getElementById('oDark');
 function applyTheme(){document.documentElement.setAttribute('data-theme',state.dark?'dark':'light');render();}
 oGrid.onchange=function(){state.grid=oGrid.checked;save();render();};
@@ -512,17 +506,6 @@ document.getElementById('png').onclick=function(){
     setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
   },'image/png');
 };
-
-var tabs=document.querySelectorAll('.tab');
-tabs.forEach(function(t){
-  t.onclick=function(){
-    tabs.forEach(function(o){o.classList.toggle('active',o===t)});
-    var geo=t.dataset.mode==='geo';
-    document.getElementById('modeGraph').style.display=geo?'none':'flex';
-    document.getElementById('modeGeo').style.display=geo?'flex':'none';
-    if(!geo)resize();
-  };
-});
 
 /* ---------- Старт ---------- */
 load();
