@@ -57,8 +57,8 @@ function parse(text){
     }
     var cur={cons:[],segs:[]};last=cur;
     try{
-      var m=/^(?:тр|tri|△|чт|quad|poly|мн|фиг)([A-Za-z]{3,})$/i.exec(s);
-      if(m){var p=m[1].toUpperCase().split('');out.polys.push(p);addP(p);return;}
+      var m=/^(?:тр|tri|△|чт|quad|poly|мн|фиг)([A-Za-z]{3,})(почасовой|час)?$/i.exec(s);
+      if(m){var p=m[1].toUpperCase().split('');if(m[2])p.cw=true;out.polys.push(p);addP(p);return;}
       m=/^(?:отр|seg)([A-Za-z]{2})$/i.exec(s);
       if(m){var q=m[1].toUpperCase().split('');addP(q);if(!hid)addSeg(q,cur);return;}
       m=/^([A-Z])(?:~|рядом)([A-Z])$/.exec(s);
@@ -155,9 +155,10 @@ function lm(x,res,iters){
 }
 
 /* расположение после решения: равнобедренный — основание горизонтально, вершина вверху;
-   прямоугольный — прямой угол внизу слева; остальные — первая сторона внизу */
+   прямоугольный — прямой угол внизу слева; остальные — первая сторона внизу.
+   Обход точек: по умолчанию против часовой, с «час» — по часовой (A слева внизу, B вверху, C справа внизу). */
 function orient(P,names,pl){
-  var base=null,third=null;
+  var base=null,third=null,cw=!!(pl&&pl.cw);
   function d(a,b){return Math.hypot(P[a][0]-P[b][0],P[a][1]-P[b][1]);}
   function dot(v,p,q){return(P[p][0]-P[v][0])*(P[q][0]-P[v][0])+(P[p][1]-P[v][1])*(P[q][1]-P[v][1]);}
   if(pl&&pl.length===3){
@@ -171,9 +172,9 @@ function orient(P,names,pl){
       var found=null;
       [[a,b,c],[b,c,a],[c,a,b]].forEach(function(t){if(!found&&Math.abs(dot(t[0],t[1],t[2]))<1e-5*m*m)found=t;});
       if(found)base=d(found[0],found[1])>=d(found[0],found[2])?[found[0],found[1],found[2]]:[found[0],found[2],found[1]];
-      else base=[a,b,c];
     }
-  }else if(pl)base=[pl[0],pl[1],null];
+    if(!base)base=cw?[a,c,b]:[a,b,c];
+  }else if(pl)base=cw?[pl[0],pl[pl.length-1],null]:[pl[0],pl[1],null];
   else base=[names[0],names[1],null];
   third=base[2];
   var o=P[base[0]],e=P[base[1]],ang=Math.atan2(e[1]-o[1],e[0]-o[0]),cs=Math.cos(-ang),sn=Math.sin(-ang);
@@ -181,11 +182,16 @@ function orient(P,names,pl){
   var flip=false;
   if(third)flip=P[third][1]<0;
   else if(pl){
-    var area=0;
-    for(var q=0;q<pl.length;q++){var u=P[pl[q]],w=P[pl[(q+1)%pl.length]];area+=u[0]*w[1]-w[0]*u[1];}
-    flip=area<0;
+    var cyy=0;pl.forEach(function(s){cyy+=P[s][1]});
+    flip=cyy<0;
   }
   if(flip)names.forEach(function(s){P[s][1]=-P[s][1]});
+  if(pl){
+    var area=0;
+    for(var q=0;q<pl.length;q++){var u=P[pl[q]],w=P[pl[(q+1)%pl.length]];area+=u[0]*w[1]-w[0]*u[1];}
+    var ok=cw?area<0:area>0;
+    if(!ok&&Math.abs(area)>1e-12)names.forEach(function(s){P[s][0]=-P[s][0]});
+  }
 }
 
 /* opt: hints {имя:[x,y]} — стартовое положение, pin {имя:[x,y]} — тянем точку, fast — быстрый режим для перетаскивания */
