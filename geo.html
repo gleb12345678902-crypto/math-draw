@@ -27,6 +27,12 @@ input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);
 select,button{font:inherit;border:1px solid var(--line);background:var(--inp);color:var(--text);border-radius:10px;padding:8px 10px;cursor:pointer}
 button.mini{padding:5px 9px;border-radius:8px;font-size:13px}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.selbox{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.seltitle{font-weight:700}
+.selrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.selrow input[type=text]{flex:1;min-width:120px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--text);font:inherit;padding:5px 8px;outline:0}
+.selrow select{padding:4px 6px;border-radius:8px;font-size:13px}
+.hint{color:var(--muted);font-size:12px}
 details{font-size:13px;color:var(--muted)}
 details summary{cursor:pointer;font-weight:600;color:var(--text)}
 details code{background:var(--inp);padding:1px 5px;border-radius:5px;color:var(--text)}
@@ -45,6 +51,8 @@ details div{margin:5px 0}
   <aside class="panel">
     <div class="ptitle">Добавить фигуру</div>
     <div class="grid" id="figs"></div>
+    <div class="ptitle">Выбранное</div>
+    <div class="selbox" id="selBox"></div>
     <div class="ptitle">Условия</div>
     <div class="grid" id="chips"></div>
     <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
@@ -72,8 +80,8 @@ details div{margin:5px 0}
     </div>
     <button class="primary" id="png">Скачать PNG</button>
     <details open><summary>Обозначения</summary>
-      <div>Точки двигаются мышью или пальцем: остальное подстраивается под условия. Пробелы в условиях не важны. Равнобедренный треугольник рисуется основанием вниз, вершиной вверх.</div>
-      <div><code>тр ABC</code> — треугольник, <code>чт ABCD</code> — четырёхугольник, <code>мн ABCDE</code> — любой многоугольник</div>
+      <div><b>Мышью:</b> нажми на сторону или вершину — в блоке «Выбранное» можно задать длину или градусы, дать греческую букву, сделать равным другому и настроить цвет, толщину, пунктир. Точки можно тащить. Пробелы в условиях не важны.</div>
+      <div><code>тр ABC</code> — треугольник, <code>чт ABCD</code> — четырёхугольник, <code>мн ABCDE</code> — любой многоугольник. Допиши <code>час</code> (<code>тр ABC час</code>) — точки подпишутся по часовой стрелке: A слева внизу, B вверху, C справа внизу. Равнобедренный треугольник рисуется основанием вниз, вершиной вверх.</div>
       <div><code>AD</code> — провести отрезок. <code>AD=6</code> тоже проводит его, если он ещё не проведён. <code>AD=6 скр</code> (или <code>AD=6, скр</code>, <code>invis</code>) — не проводить, только подпись</div>
       <div><code>AB=5</code>, <code>AB=5см</code>, <code>AB=0,05м</code> — длина (см, мм, дм, м, км)</div>
       <div><code>угл ABC=60</code> — угол при вершине B (можно <code>∠</code>)</div>
@@ -81,12 +89,13 @@ details div{margin:5px 0}
       <div><code>α=угл ABC</code> — дать углу имя; <code>α=угл DEF</code> даст тоже «α» и уравняет углы. Со сторонами так же: <code>λ=AB=CD</code></div>
       <div><code>AB&gt;BC</code>, <code>AB&lt;2*BC</code> — неравенства; <code>AB:BC=2:3</code> — отношение</div>
       <div><b>Построения</b> (ключевые слова — маленькими буквами):</div>
-      <div><code>D=бис A BC</code> — биссектриса из A к BC, основание D; <code>D=мед A BC</code> — медиана; <code>D=выс A BC</code> — высота</div>
+      <div><code>D=бис A BC</code> — биссектриса из A к BC, основание D; <code>D=мед A BC</code> — медиана; <code>D=выс A BC</code> — высота (опускает перпендикуляр на любую прямую BC)</div>
       <div><code>M=сер AB</code> — середина; <code>M на AB</code> или <code>M ∈ AB</code> — точка на отрезке (по умолчанию посередине; деление: <code>AM:MB=2:3</code>)</div>
-      <div><code>E рядом A</code> — отдельная точка E на том же рисунке, что и A, без условий. Точки можно ставить кликом: кнопка «Ставить точки кликом»</div>
+      <div><code>E рядом A</code> — отдельная точка E на том же рисунке, что и A, без условий</div>
       <div><code>AB перп CD</code> — перпендикулярны; <code>AB пар CD</code> — параллельны (стрелки на линиях); <code>P=AB пересек CD</code> — пересечение</div>
       <div><code>O=опис ABC</code> — описанная окружность; <code>I=впис ABC</code> — вписанная; <code>окр OA</code> — окружность с центром O через A</div>
-      <div>Условия через запятую, <code>;</code> или с новой строки. Три буквы без <code>тр</code> и <code>угл</code> — ошибка, чтобы не путать</div>
+      <div><b>Рецепты:</b> средняя линия — <code>M=сер AB, N=сер CD, MN</code>; касательная в точке A к окружности с центром O — <code>окр OA, AT, OA перп AT</code>; диагонали и их пересечение — <code>AC, BD, O=AC пересек BD</code>; прямая через точку параллельно стороне — <code>MN, MN пар AB</code></div>
+      <div>Условия через запятую, <code>;</code> или с новой строки. Три буквы без <code>тр</code> и <code>угл</code> — ошибка, чтобы не путать. Esc — снять выбор.</div>
     </details>
   </aside>
   <div class="stage"><canvas id="cv"></canvas></div>
