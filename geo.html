@@ -30,7 +30,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent);fo
 .selbox{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .seltitle{font-weight:700}
 .selrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.selrow input[type=text]{flex:1;min-width:120px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--text);font:inherit;padding:5px 8px;outline:0}
+.selrow input[type=text]{flex:1;min-width:60px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--text);font:inherit;padding:5px 8px;outline:0}
 .selrow select{padding:4px 6px;border-radius:8px;font-size:13px}
 .hint{color:var(--muted);font-size:12px}
 details{font-size:13px;color:var(--muted)}
@@ -39,6 +39,8 @@ details code{background:var(--inp);padding:1px 5px;border-radius:5px;color:var(-
 details div{margin:5px 0}
 .stage{flex:1;min-width:0;position:relative;background:#fff}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:38px;height:38px;border-radius:10px;font-size:18px;padding:0;background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 @media(max-width:800px){main{flex-direction:column-reverse}.panel{flex:0 1 auto;max-height:55%;border-right:0;border-top:1px solid var(--line)}.stage{flex:1 1 45%}}
 </style>
 </head>
@@ -61,8 +63,9 @@ details div{margin:5px 0}
       <button class="mini" id="ptTool" title="Клик по линии ставит точку на неё, клик рядом — отдельную точку">Ставить точки кликом</button>
       <button class="mini" id="undo" title="Отменить (Ctrl+Z)">↶ Отмена</button>
       <button class="mini" id="redo" title="Вернуть (Ctrl+Y)">↷ Вернуть</button>
-      <button class="mini" id="resetPos" title="Забыть перетаскивания, расположить заново">Сбросить расположение</button>
-      <button class="mini" id="save">Сохранить файл</button>
+      <button class="mini" id="resetPos" title="Забыть перетаскивания и расположить заново">Сбросить расположение</button>
+      <button class="mini" id="newBtn">Новый</button>
+      <button class="mini" id="save" title="Ctrl+S">Сохранить файл</button>
       <button class="mini" id="loadBtn">Открыть файл</button>
       <input type="file" id="loadFile" accept=".json,application/json" hidden>
     </div>
@@ -78,10 +81,17 @@ details div{margin:5px 0}
       <label>Линия <select class="opt" id="oLw"><option value="2">тонкая</option><option value="3" selected>обычная</option><option value="5">толстая</option></select></label>
       <label>Фон PNG <select id="bg"><option value="white">белый</option><option value="none">прозрачный</option></select></label>
     </div>
-    <button class="primary" id="png">Скачать PNG</button>
-    <details open><summary>Обозначения</summary>
-      <div><b>Мышью:</b> нажми на сторону или вершину — в блоке «Выбранное» можно задать длину или градусы, дать греческую букву, сделать равным другому и настроить цвет, толщину, пунктир. Точки можно тащить. Пробелы в условиях не важны.</div>
-      <div><code>тр ABC</code> — треугольник, <code>чт ABCD</code> — четырёхугольник, <code>мн ABCDE</code> — любой многоугольник. Допиши <code>час</code> (<code>тр ABC час</code>) — точки подпишутся по часовой стрелке: A слева внизу, B вверху, C справа внизу. Равнобедренный треугольник рисуется основанием вниз, вершиной вверх.</div>
+    <div class="grid">
+      <button class="primary" id="png" title="Ctrl+E">Скачать PNG</button>
+      <button id="copyPng">Копировать PNG</button>
+    </div>
+    <details open><summary>Мышь и клавиши</summary>
+      <div><b>Мышью:</b> клик на сторону или вершину — выбор; рамка по пустому месту — выбор нескольких (Shift добавляет); тянуть точку — двигать точку; тянуть сторону или заливку — двигать всю фигуру (она не выйдет за поле); колёсико / щипок — масштаб; средняя кнопка или пробел + тянуть — сдвиг поля.</div>
+      <div><b>Клавиши:</b> Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) — отмена и возврат; Ctrl+A — выбрать всё; Ctrl+C / Ctrl+X / Ctrl+V — копировать, вырезать, вставить фигуру (буквы переименуются сами); Ctrl+D — дублировать; Delete — удалить выбранное с его условиями; Ctrl+S — сохранить файл; Ctrl+E — скачать PNG; Esc — снять выбор; + / − / 0 — масштаб и «вместить». Рисунок сам сохраняется в браузере и не пропадёт после обновления страницы.</div>
+      <div><b>Поворот:</b> в блоке «Выбранное» задай шаг в градусах и жми «фигуру ↺/↻» — повернётся вся фигура (или все фигуры выбранного). Для стороны есть «Выровнять» (горизонтально / вертикально) и «отрезок ↺/↻» — поворот одного отрезка вокруг первого конца («⇄ центр» меняет конец).</div>
+    </details>
+    <details><summary>Обозначения</summary>
+      <div><code>тр ABC</code> — треугольник, <code>чт ABCD</code> — четырёхугольник, <code>мн ABCDE</code> — любой многоугольник. Допиши <code>час</code> (<code>тр ABC час</code>) — точки подпишутся по часовой: A слева внизу, B вверху, C справа внизу. Равнобедренный треугольник рисуется основанием вниз, вершиной вверх.</div>
       <div><code>AD</code> — провести отрезок. <code>AD=6</code> тоже проводит его, если он ещё не проведён. <code>AD=6 скр</code> (или <code>AD=6, скр</code>, <code>invis</code>) — не проводить, только подпись</div>
       <div><code>AB=5</code>, <code>AB=5см</code>, <code>AB=0,05м</code> — длина (см, мм, дм, м, км)</div>
       <div><code>угл ABC=60</code> — угол при вершине B (можно <code>∠</code>)</div>
@@ -95,10 +105,17 @@ details div{margin:5px 0}
       <div><code>AB перп CD</code> — перпендикулярны; <code>AB пар CD</code> — параллельны (стрелки на линиях); <code>P=AB пересек CD</code> — пересечение</div>
       <div><code>O=опис ABC</code> — описанная окружность; <code>I=впис ABC</code> — вписанная; <code>окр OA</code> — окружность с центром O через A</div>
       <div><b>Рецепты:</b> средняя линия — <code>M=сер AB, N=сер CD, MN</code>; касательная в точке A к окружности с центром O — <code>окр OA, AT, OA перп AT</code>; диагонали и их пересечение — <code>AC, BD, O=AC пересек BD</code>; прямая через точку параллельно стороне — <code>MN, MN пар AB</code></div>
-      <div>Условия через запятую, <code>;</code> или с новой строки. Три буквы без <code>тр</code> и <code>угл</code> — ошибка, чтобы не путать. Esc — снять выбор.</div>
+      <div>Условия через запятую, <code>;</code> или с новой строки. Три буквы без <code>тр</code> и <code>угл</code> — ошибка, чтобы не путать.</div>
     </details>
   </aside>
-  <div class="stage"><canvas id="cv"></canvas></div>
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div class="zoom">
+      <button id="zIn" aria-label="Приблизить">+</button>
+      <button id="zOut" aria-label="Отдалить">−</button>
+      <button id="zFit" aria-label="Вместить">⌂</button>
+    </div>
+  </div>
 </main>
 <script src="geo-core.js"></script>
 <script src="geo-prep.js"></script>
