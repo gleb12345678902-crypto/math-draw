@@ -1,5 +1,6 @@
 /* Построения: середина, биссектриса, медиана, высота, перпендикуляр, параллельность,
-   пересечение, окружности (в том числе без имён точек: окр1, окр2…), касательные.
+   пересечение, окружности (в том числе без имён точек: окр1, окр2…), касательные,
+   отношения «точка на окружности», «центр», «диаметр», «хорда», «радиус», касание окружностей.
    Строки превращаются в условия для решателя. */
 (function(){
 'use strict';
@@ -48,9 +49,98 @@ function run(text){
   function radOf(o,P){return hy(sub(P[o.c],P[o.through]));}
   function onCircle(o,A,src){return fn([o.c,o.through,A],function(P){return[hy(sub(P[o.c],P[A]))-radOf(o,P)];},src);}
   text.split(/[\n;,]+/).forEach(function(raw){
-    var s=raw.replace(/\s+/g,''),m,src=raw.trim();
+    var s=raw.replace(/\s+/g,'').replace(/окружность/gi,'окр'),m,src=raw.trim();
     if(!s)return;
     try{
+      // точка (или сразу несколько точек) на окружности: A∈окр1, ABC∈окр1, P∈окр1∩окр2
+      if((m=/^([A-Z]+)(?:∈|на|in)(?:окр|circle)(\d+)(?:(?:∩|и|and)(?:окр|circle)(\d+))?$/.exec(s))){
+        var lets=m[1].split(''),oa=getCirc(parseInt(m[2],10)),ob=m[3]?getCirc(parseInt(m[3],10)):null;
+        pts(m[1]);
+        lets.forEach(function(Lt){ex.cons.push(onCircle(oa,Lt,src));if(ob)ex.cons.push(onCircle(ob,Lt,src));});
+        return;
+      }
+      // центр: O - центр окр1, O=центр окр1, центр окр1 O
+      if((m=/^([A-Z])[-–—=:]?(?:центр|center)(?:окр|circle)(\d+)$/.exec(s))){
+        pts(m[1]);ex.cons.push(same(getCirc(parseInt(m[2],10)).c,m[1],src));return;
+      }
+      if((m=/^(?:центр|center)(?:окр|circle)(\d+)[-–—=:]?([A-Z])$/.exec(s))){
+        pts(m[2]);ex.cons.push(same(getCirc(parseInt(m[1],10)).c,m[2],src));return;
+      }
+      // точки пересечения двух окружностей: P=окр1∩окр2, PQ=окр1∩окр2 (две точки по разные стороны)
+      if((m=/^([A-Z]+)=(?:окр|circle)(\d+)(?:∩|пересек|inter)(?:окр|circle)(\d+)$/.exec(s))){
+        var ic1=getCirc(parseInt(m[2],10)),ic2=getCirc(parseInt(m[3],10)),many=m[1].length>1;
+        pts(m[1]);
+        m[1].split('').forEach(function(Lt,i){
+          var sg2=(i%2===0)?1:-1;
+          ex.cons.push(onCircle(ic1,Lt,src),onCircle(ic2,Lt,src));
+          if(many)ex.cons.push(fn([Lt,ic1.c,ic2.c,ic1.through],function(P){
+            var C1=P[ic1.c],d=sub(P[ic2.c],C1),side=cr(sub(P[Lt],C1),d)/hy(d);
+            return[Math.max(0,0.05*radOf(ic1,P)-sg2*side)];
+          },src));
+        });
+        return;
+      }
+      // касание двух окружностей: окр1 касат окр2 (внешне), окр1 касат внутр окр2
+      if((m=/^(?:окр|circle)(\d+)(?:касат|tan)(внутр|внеш)?(?:окр|circle)(\d+)$/.exec(s))){
+        var t1=getCirc(parseInt(m[1],10)),t2=getCirc(parseInt(m[3],10)),inn=(m[2]==='внутр');
+        ex.cons.push(fn([t1.c,t1.through,t2.c,t2.through],function(P){
+          var d=hy(sub(P[t1.c],P[t2.c])),r1=radOf(t1,P),r2=radOf(t2,P);
+          return[d-(inn?Math.abs(r1-r2):r1+r2)];
+        },src));
+        return;
+      }
+      // прямая касается окружности: AB касат окр1, AB касат окр1 в T
+      if((m=/^([A-Z]{2})(?:касат|tan)(?:окр|circle)(\d+)(?:в([A-Z]))?$/.exec(s))){
+        var la=m[1][0],lb=m[1][1],to=getCirc(parseInt(m[2],10)),tt=m[3]||null;
+        pts(m[1]);ex.segs.push([la,lb]);
+        if(tt){
+          pts(tt);
+          ex.cons.push(fn([la,lb,tt,to.c,to.through],function(P){
+            var t=sub(P[tt],P[to.c]),ab=sub(P[lb],P[la]);
+            return[onLine(P,tt,la,lb),hy(t)-radOf(to,P),dt(t,ab)/hy(ab)];
+          },src));
+          ex.segs.push([to.c,tt]);
+          ex.marks.push({at:tt,a:to.c,b:la,c:lb});
+        }else{
+          ex.cons.push(fn([la,lb,to.c,to.through],function(P){return[Math.abs(onLine(P,to.c,la,lb))-radOf(to,P)];},src));
+        }
+        return;
+      }
+      // диаметр / хорда / радиус (отрезок): AB диаметр окр1, AB хорда окр1, OA радиус окр1
+      if((m=/^([A-Z]{2})(диаметр|диам|diam|хорда|chord|радиус|рад|radius)(?:окр|circle)(\d+)$/.exec(s))){
+        var sa=m[1][0],sb=m[1][1],kd=m[2],oo=getCirc(parseInt(m[3],10));
+        pts(m[1]);ex.segs.push([sa,sb]);
+        if(/^(диам|diam)/.test(kd)){
+          ex.cons.push(onCircle(oo,sa,src),onCircle(oo,sb,src),fn([sa,sb,oo.c],function(P){
+            return[P[oo.c][0]-(P[sa][0]+P[sb][0])/2,P[oo.c][1]-(P[sa][1]+P[sb][1])/2];
+          },src));
+        }else if(/^(хорда|chord)/.test(kd)){
+          ex.cons.push(onCircle(oo,sa,src),onCircle(oo,sb,src));
+        }else{
+          ex.cons.push(same(oo.c,sa,src),same(oo.through,sb,src));
+        }
+        return;
+      }
+      // описанная / вписанная окружность с номером: окр1 опис ABC (любое число точек), окр1 впис ABC (треугольник)
+      if((m=/^(?:окр|circle)(\d+)[=:]?(опис|впис|circ|inc)([A-Z]{3,})$/.exec(s))){
+        var oc=getCirc(parseInt(m[1],10)),Lt3=m[3].split('');
+        pts(m[3]);
+        if(m[2]==='опис'||m[2]==='circ'){
+          ex.cons.push(same(oc.through,Lt3[0],src));
+          for(var q=1;q<Lt3.length;q++)ex.cons.push(onCircle(oc,Lt3[q],src));
+        }else{
+          if(Lt3.length!==3)throw new Error('вписанная окружность — для треугольника (три точки)');
+          ex.cons.push(fn([oc.c,oc.through].concat(Lt3),function(P){
+            var r=radOf(oc,P),res=[];
+            for(var i=0;i<3;i++){
+              var a=Lt3[i],b=Lt3[(i+1)%3],c=Lt3[(i+2)%3],sgn=onLine(P,c,a,b)<0?-1:1;
+              res.push(sgn*onLine(P,oc.c,a,b)-r);
+            }
+            return res;
+          },src));
+        }
+        return;
+      }
       // окружность по номеру: окр1, окр1 центр O, окр1 через A, окр1 центр O через A, окр1 через ABC
       if((m=/^(?:окр|circle)(\d+)(.*)$/.exec(s))){
         var o1=getCirc(parseInt(m[1],10)),rest=m[2],mc,mt;
@@ -162,10 +252,10 @@ function run(text){
         ex.circles.push({c:O,through:t[0]});return;
       }
       if((m=/^([A-Z])=(?:впис|inc)([A-Z]{3})$/.exec(s))){
-        var I=m[1],v=m[2];pts(I,v);
-        ex.cons.push(eqAng([v[1],v[0],I],[I,v[0],v[2]],src),eqAng([v[0],v[1],I],[I,v[1],v[2]],src),eqAng([v[0],v[2],I],[I,v[2],v[1]],src));
-        ex.segs.push([v[0],I],[v[1],I],[v[2],I]);
-        ex.circles.push({c:I,tan:[v[0],v[1]]});return;
+        var I=m[1],v3=m[2];pts(I,v3);
+        ex.cons.push(eqAng([v3[1],v3[0],I],[I,v3[0],v3[2]],src),eqAng([v3[0],v3[1],I],[I,v3[1],v3[2]],src),eqAng([v3[0],v3[2],I],[I,v3[2],v3[1]],src));
+        ex.segs.push([v3[0],I],[v3[1],I],[v3[2],I]);
+        ex.circles.push({c:I,tan:[v3[0],v3[1]]});return;
       }
       out.push(raw);
     }catch(e){errors.push(raw.trim()+' → '+e.message);}
